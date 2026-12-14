@@ -217,7 +217,7 @@ function show(){
  <div class='card'><b>مصروف جديد</b>
   <button class='sec' onclick='scan()'>📷 تصوير فاتورة</button>
   <input id='cam' type='file' accept='image/*' capture='environment' style='display:none' onchange='readBill(this)'>
-  <div class='mu' id='scst'></div>
+  <div class='mu' id='scst'></div><div id='cands'></div>
   <input id='et' placeholder='الوصف (عشاء)'>
   <input id='ea' type='number' inputmode='decimal' placeholder='المبلغ'>
   <select id='ecur'>${curOpts(g.cur)}</select>
@@ -306,7 +306,7 @@ function pickTotal(text){
  if(found)return found;
  return all.length?Math.max(...all):null;
 }
-async function readBill(inp){
+function showCands(text){const nums=[...new Set((toEn(text).match(/[0-9]+(?:[.,][0-9]+)*/g)||[]).map(num).filter(x=>x>0&&x<1000000))].sort((a,b)=>b-a).slice(0,8);$('#cands').innerHTML=nums.length?`<div class='mu'>الأرقام اللي قرأتها، اضغط على المجموع الصحيح:</div>`+nums.map(n=>`<button class='sec sm' style='margin:3px' onclick='pick(${n})'>${n}</button>`).join(''):''}function pick(n){$('#ea').value=n;updSplit()}async function readBill(inp){
  const f=inp.files[0];if(!f)return;
  const st=$('#scst');
  st.textContent='جاري قراءة الفاتورة... أول مرة بتاخد وقت لتحميل اللغة';
@@ -319,7 +319,7 @@ async function readBill(inp){
    });
   }
   const r=await window.Tesseract.recognize(f,'ara+eng');
-  const t=pickTotal(r.data.text);
+  const t=pickTotal(r.data.text);showCands(r.data.text);
   if(t){
    $('#ea').value=t;
    if(!$('#et').value)$('#et').value='فاتورة';
@@ -333,7 +333,7 @@ function share(){
  const g=db.groups[cur],nl=String.fromCharCode(10);
  window.open('https://wa.me/?text='+encodeURIComponent('حسابات '+g.name+':'+nl+settle(balances(g)).join(nl)+' '+g.cur));
 }
-Object.assign(window,{sw,go,reset,logout,home,addGroup,openG,delGroup,addExp,del,share,scan,readBill,updSplit});
+Object.assign(window,{sw,go,reset,logout,home,addGroup,openG,delGroup,addExp,del,share,scan,readBill,updSplit,pick});
 </script>
 </body>
 </html>
