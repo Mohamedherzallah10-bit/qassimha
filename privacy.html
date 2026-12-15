@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang='ar' dir='rtl'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<meta name='theme-color' content='#0b1210'><link rel='manifest' href='manifest.webmanifest'><link rel='icon' href='icon-192.png'><link rel='apple-touch-icon' href='icon-192.png'>
+<title>قسّمها</title>
+<style>
+:root{--bg:#0b1210;--card:#141f1b;--line:#223029;--tx:#e8f1ed;--mu:#8aa097;--ac:#2ee6a6;--bad:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Tahoma,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border-bottom:1px solid var(--line)}
+.logo{font-size:24px;font-weight:800;color:var(--ac)}
+main{max-width:520px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0}
+input,select{width:100%;font:inherit;color:var(--tx);background:#0e1714;border:1px solid var(--line);border-radius:12px;padding:12px;margin:5px 0}
+input:focus,select:focus{outline:2px solid var(--ac)}
+button{width:100%;font:inherit;font-weight:700;background:var(--ac);color:#04251a;border:0;border-radius:12px;padding:13px;margin:6px 0;cursor:pointer}
+button:disabled{opacity:.5}
+button.sec{background:#1d2c26;color:var(--tx)}
+button.sm{width:auto;padding:8px 14px;margin:0}
+button.dg{background:#3a1d1d;color:var(--bad)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0}
+.pos{color:var(--ac);font-weight:700}.neg{color:var(--bad);font-weight:700}
+.mu{color:var(--mu);font-size:14px}
+.err{color:var(--bad);min-height:22px;font-size:14px}
+.hero{text-align:center;padding:30px 0 10px}
+.hero h1{font-size:40px;margin:0;color:var(--ac)}
+.chk{display:inline-flex;align-items:center;gap:6px;margin:4px 10px 4px 0}
+.chk input{width:auto;margin:0}
+a{color:var(--ac);cursor:pointer}
+.item{cursor:pointer}
+</style>
+</head>
+<body>
+<header><span class='logo'>قسّمها</span><span id='hd'></span></header>
+<main id='app'><p class='mu' style='text-align:center'>جاري التحميل...</p></main>
+<script type='module'>
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,updateProfile,sendPasswordResetEmail,deleteUser,reauthenticateWithCredential,EmailAuthProvider} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getFirestore,doc,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const firebaseConfig={
+  apiKey:'AIzaSyCjxNb2QvNLV5VoNSikUz1UV2ImO7ZH5kM',
+  authDomain:'qassimha-7ca32.firebaseapp.com',
+  projectId:'qassimha-7ca32',
+  storageBucket:'qassimha-7ca32.firebasestorage.app',
+  messagingSenderId:'4418956102',
+  appId:'1:4418956102:web:be8b7a17687e047dcfd347'
+};
+const fapp=initializeApp(firebaseConfig);
+const fa=getAuth(fapp);
+const fdb=getFirestore(fapp);
+fa.languageCode='ar';
+
+const $=s=>document.querySelector(s);
+const ls=(k,d)=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d));
+const put=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const esc=s=>String(s).replace(/[&<>']/g,c=>'&#'+c.charCodeAt(0)+';');
+let user=null,uname='',db=null,cur=null,mode='in',unsub=null,sync='';
+
+const CURS=['JOD','USD','EUR','SAR','AED','KWD','QAR','BHD','OMR','EGP','TRY','GBP'];
+const CN={JOD:'دينار أردني',USD:'دولار',EUR:'يورو',SAR:'ريال سعودي',AED:'درهم إماراتي',KWD:'دينار كويتي',QAR:'ريال قطري',BHD:'دينار بحريني',OMR:'ريال عماني',EGP:'جنيه مصري',TRY:'ليرة تركية',GBP:'جنيه إسترليني'};
+const curOpts=sel=>CURS.map(c=>`<option value='${c}' ${c===sel?'selected':''}>${c} - ${CN[c]}</option>`).join('');
+
+let rates=ls('qs_rates',{r:null,t:0});
+async function loadRates(){
+ if(rates.r&&Date.now()-rates.t<43200000)return;
+ try{
+  const r=await fetch('https://open.er-api.com/v6/latest/USD');
+  const j=await r.json();
+  if(j&&j.rates){rates={r:j.rates,t:Date.now()};put('qs_rates',rates)}
+ }catch(e){}
+}
+function factor(from,to){
+ if(from===to)return 1;
+ const R=rates.r;
+ if(!R||!R[from]||!R[to])return null;
+ return R[to]/R[from];
+}
+
+const MSG={
+ 'auth/email-already-in-use':'هذا البريد مسجّل مسبقاً',
+ 'auth/invalid-email':'البريد الإلكتروني غير صحيح',
+ 'auth/weak-password':'كلمة السر ضعيفة، استخدم 6 أحرف على الأقل',
+ 'auth/invalid-credential':'البريد أو كلمة السر غير صحيحة',
+ 'auth/user-not-found':'البريد أو كلمة السر غير صحيحة',
+ 'auth/wrong-password':'البريد أو كلمة السر غير صحيحة',
+ 'auth/too-many-requests':'محاولات كثيرة، جرّب بعد قليل',
+ 'auth/network-request-failed':'تأكد من اتصال الإنترنت',
+ 'auth/unauthorized-domain':'هذا الموقع غير مضاف في إعدادات Firebase (Authorized domains)'
+};
+const msg=c=>MSG[c]||('حدث خطأ: '+c);
+
+function fix(d){
+ if(!d||!Array.isArray(d.groups))return {groups:[]};
+ d.groups.forEach(g=>{if(!CURS.includes(g.cur))g.cur='JOD';if(!g.exp)g.exp=[]});
+ return d;
+}
+function setHeader(){
+ $('#hd').innerHTML=user?`<span class='mu'>${esc(uname)} · ${esc(sync)}</span> &nbsp; <a onclick='logout()'>خروج</a>`:'';
+}
+function save(){
+ put('qs_d_'+user,db);
+ setDoc(doc(fdb,'users',user),{groups:db.groups}).catch(()=>{sync='غير متزامن';setHeader()});
+}
+function render(){cur===null?home():show()}
+
+onAuthStateChanged(fa,u=>{
+ if(unsub){unsub();unsub=null}
+ if(u){
+  user=u.uid;uname=u.displayName||u.email;
+  db=fix(ls('qs_d_'+user,{groups:[]}));
+  sync='جاري المزامنة...';setHeader();cur=null;render();loadRates();
+  unsub=onSnapshot(doc(fdb,'users',user),s=>{
+   if(s.exists()){
+    const d=fix(s.data());
+    if(JSON.stringify(d.groups)!==JSON.stringify(db.groups)){
+     db=d;put('qs_d_'+user,db);
+     if(cur!==null&&!db.groups[cur])cur=null;
+     render();
+    }
+   }else if(db.groups.length){save()}
+   sync='متزامن ✓';setHeader();
+  },()=>{sync='غير متزامن';setHeader()});
+ }else{
+  user=null;db=null;cur=null;sync='';setHeader();authScreen();
+ }
+});
+
+function authScreen(){
+ const up=mode==='up';
+ $('#app').innerHTML=`<div class='hero'><h1>قسّمها</h1><p class='mu'>قسّم المصاريف مع أصحابك بدون إحراج</p></div>
+ <div class='card'>
+ ${up?`<input id='nm' placeholder='اسمك'>`:''}
+ <input id='em' type='email' placeholder='البريد الإلكتروني'>
+ <input id='pw' type='password' placeholder='كلمة السر (6 أحرف على الأقل)'>
+ <div class='err' id='er'></div>
+ <button id='gob' onclick='go()'>${up?'إنشاء حساب':'تسجيل الدخول'}</button>
+ ${up?'':`<p class='mu' style='text-align:center;margin:4px'><a onclick='reset()'>نسيت كلمة السر؟</a></p>`}
+ <p class='mu' style='text-align:center'>${up?'عندك حساب؟':'ما عندك حساب؟'} <a onclick='sw()'>${up?'سجّل دخول':'أنشئ حساباً'}</a></p></div>`;
+}
+function sw(){mode=mode==='in'?'up':'in';authScreen()}
+function err(m){$('#er').textContent=m}
+async function go(){
+ const e=$('#em').value.trim().toLowerCase(),p=$('#pw').value;
+ if(!e.includes('@')||p.length<6)return err('أدخل بريداً صحيحاً وكلمة سر من 6 أحرف على الأقل');
+ const b=$('#gob');b.disabled=true;err('');
+ try{
+  if(mode==='up'){
+   const name=($('#nm').value||'').trim();
+   const c=await createUserWithEmailAndPassword(fa,e,p);
+   if(name){await updateProfile(c.user,{displayName:name});uname=name;setHeader()}
+  }else{
+   await signInWithEmailAndPassword(fa,e,p);
+  }
+ }catch(x){b.disabled=false;err(msg(x.code))}
+}
+async function reset(){
+ const e=$('#em').value.trim().toLowerCase();
+ if(!e.includes('@'))return err('اكتب بريدك أولاً ثم اضغط نسيت كلمة السر');
+ try{await sendPasswordResetEmail(fa,e);err('');alert('أرسلنا رابط إعادة تعيين كلمة السر إلى بريدك')}
+ catch(x){err(msg(x.code))}
+}
+async function logout(){await signOut(fa);mode='in'}
+async function delAccount(){
+ if(!confirm('سيتم حذف حسابك وكل مجموعاتك ومصاريفك نهائياً ولا يمكن التراجع. هل أنت متأكد؟'))return;
+ const u=fa.currentUser;if(!u)return;
+ const pw=prompt('للتأكيد اكتب كلمة السر:');
+ if(!pw)return;
+ try{
+  await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,pw));
+  if(unsub){unsub();unsub=null}
+  await deleteDoc(doc(fdb,'users',u.uid));
+  await deleteUser(u);
+  localStorage.removeItem('qs_d_'+u.uid);
+  alert('تم حذف حسابك وبياناتك');
+ }catch(x){alert(msg(x.code))}
+}
+
+function home(){
+ cur=null;
+ $('#app').innerHTML=`<div class='card'><b>مجموعة جديدة</b>
+ <input id='gn' placeholder='اسم المجموعة (رحلة العقبة)'>
+ <input id='gm' placeholder='الأعضاء مفصولين بفاصلة: أحمد, سارة, خالد'>
+ <div class='mu'>عملة المجموعة (التي تظهر بها الأرصدة):</div>
+ <select id='gc'>${curOpts('JOD')}</select>
+ <button onclick='addGroup()'>إنشاء</button></div>
+ ${db.groups.length?'':`<p class='mu' style='text-align:center'>ما عندك مجموعات بعد. أنشئ أول مجموعة فوق.</p>`}
+ ${db.groups.map((g,i)=>`<div class='card row item' onclick='openG(${i})'><b>${esc(g.name)}</b><span class='mu'>${g.members.length} أعضاء · ${esc(g.cur)}</span></div>`).join('')}
+ <p style='text-align:center;margin-top:34px'><a onclick='delAccount()' style='color:var(--bad)'>حذف حسابي نهائياً</a></p>`;
+}
+function addGroup(){
+ const name=$('#gn').value.trim();
+ const members=$('#gm').value.split(/[,،]/).map(s=>s.trim()).filter(Boolean);
+ if(!name||members.length<2)return alert('اكتب اسماً وعضوين على الأقل');
+ db.groups.push({name,members,cur:$('#gc').value,exp:[]});save();home();
+}
+function openG(i){cur=i;show()}
+function delGroup(){
+ if(!confirm('حذف المجموعة وكل مصاريفها؟'))return;
+ db.groups.splice(cur,1);cur=null;save();home();
+}
+
+function balances(g){
+ const b={};g.members.forEach(m=>b[m]=0);
+ g.exp.forEach(e=>{
+  b[e.payer]=(b[e.payer]||0)+e.amount;
+  if(e.parts){e.parts.forEach(p=>{b[p.n]=(b[p.n]||0)-p.a})}
+  else if(e.shares){e.shares.forEach(s=>{b[s]=(b[s]||0)-e.amount/e.shares.length})}
+ });
+ return b;
+}
+function settle(b){
+ const d=[],c=[];
+ for(const k in b){const v=Math.round(b[k]*100)/100;if(v<-0.01)d.push([k,-v]);else if(v>0.01)c.push([k,v])}
+ const out=[];d.sort((x,y)=>y[1]-x[1]);c.sort((x,y)=>y[1]-x[1]);
+ let i=0,j=0;
+ while(i<d.length&&j<c.length){
+  const x=Math.min(d[i][1],c[j][1]);
+  out.push(`${d[i][0]} يدفع ${x.toFixed(2)} إلى ${c[j][0]}`);
+  d[i][1]-=x;c[j][1]-=x;
+  if(d[i][1]<0.01)i++;if(c[j][1]<0.01)j++;
+ }
+ return out;
+}
+
+function show(){
+ const g=db.groups[cur],b=balances(g),t=settle(b);
+ $('#app').innerHTML=`<button class='sec sm' onclick='home()'>← رجوع</button>
+ <h2>${esc(g.name)} <span class='mu'>(${esc(g.cur)})</span></h2>
+ <div class='card'><b>مصروف جديد</b>
+  <button class='sec' onclick='scan()'>📷 تصوير فاتورة</button>
+  <input id='cam' type='file' accept='image/*' capture='environment' style='display:none' onchange='readBill(this)'>
+  <div class='mu' id='scst'></div><div id='cands'></div>
+  <input id='et' placeholder='الوصف (عشاء)'>
+  <input id='ea' type='number' inputmode='decimal' placeholder='المبلغ'>
+  <select id='ecur'>${curOpts(g.cur)}</select>
+  <div class='mu'>مين دفع:</div>
+  <select id='ep'>${g.members.map(m=>`<option>${esc(m)}</option>`).join('')}</select>
+  <div class='mu'>طريقة التقسيم:</div>
+  <select id='est' onchange='updSplit()'>
+   <option value='equal'>بالتساوي</option>
+   <option value='percent'>بنسب مئوية %</option>
+   <option value='exact'>بمبالغ محددة</option>
+  </select>
+  ${g.members.map((m,i)=>`<div class='row'><label class='chk'><input type='checkbox' id='sc${i}' checked> ${esc(m)}</label><input class='sv' id='sv${i}' type='number' inputmode='decimal' style='display:none;width:120px' oninput='updSplit()'></div>`).join('')}
+  <div class='mu' id='shint'></div>
+  <button onclick='addExp()'>إضافة</button></div>
+ <div class='card'><b>الأرصدة</b>${g.members.map(m=>`<div class='row'><span>${esc(m)}</span><span class='${b[m]>=-0.005?'pos':'neg'}'>${b[m].toFixed(2)} ${esc(g.cur)}</span></div>`).join('')}</div>
+ <div class='card'><b>تصفية الحسابات</b>${t.length?t.map(x=>`<div class='row'>${esc(x)} ${esc(g.cur)}</div>`).join(''):`<div class='mu'>كله متصفّي 🎉</div>`}
+  <button class='sec' onclick='share()'>مشاركة عبر واتساب</button></div>
+ <div class='card'><b>المصاريف</b>${g.exp.length?'':`<div class='mu'>لا يوجد مصاريف بعد</div>`}${g.exp.map((e,k)=>`<div class='row'><span>${esc(e.title)} <span class='mu'>(${esc(e.payer)})</span></span><span>${e.cur&&e.cur!==g.cur?e.orig+' '+esc(e.cur)+' ≈ ':''}${e.amount.toFixed(2)} <a onclick='del(${k})'>🗑</a></span></div>`).join('')}</div>
+ <button class='dg' onclick='delGroup()'>حذف المجموعة</button>`;
+}
+
+function updSplit(){
+ const g=db.groups[cur],type=$('#est').value;
+ let sum=0;
+ g.members.forEach((m,i)=>{
+  const v=$('#sv'+i);
+  v.style.display=type==='equal'?'none':'block';
+  v.placeholder=type==='percent'?'%':'المبلغ';
+  if($('#sc'+i).checked)sum+=parseFloat(v.value)||0;
+ });
+ const h=$('#shint');
+ if(type==='percent')h.textContent='مجموع النسب: '+sum+' من 100';
+ else if(type==='exact')h.textContent='مجموع المبالغ: '+sum+' من '+(parseFloat($('#ea').value)||0);
+ else h.textContent='';
+}
+
+function addExp(){
+ const g=db.groups[cur];
+ const orig=parseFloat($('#ea').value),c=$('#ecur').value,type=$('#est').value;
+ const sel=[];
+ g.members.forEach((m,i)=>{if($('#sc'+i).checked)sel.push({n:m,v:parseFloat($('#sv'+i).value)||0})});
+ if(!orig||orig<=0||!sel.length)return alert('أدخل المبلغ واختر مشاركاً');
+ let f=factor(c,g.cur);
+ if(f===null){
+  const v=parseFloat(prompt('تعذّر جلب سعر الصرف. 1 '+c+' = كم '+g.cur+'؟'));
+  if(!v||v<=0)return;
+  f=v;
+ }
+ const amount=Math.round(orig*f*100)/100;
+ let parts;
+ if(type==='equal'){
+  parts=sel.map(s=>({n:s.n,a:amount/sel.length}));
+ }else if(type==='percent'){
+  const sum=sel.reduce((x,s)=>x+s.v,0);
+  if(Math.abs(sum-100)>0.01)return alert('مجموع النسب لازم يكون 100، والحالي '+sum);
+  parts=sel.map(s=>({n:s.n,a:amount*s.v/100}));
+ }else{
+  const sum=sel.reduce((x,s)=>x+s.v,0);
+  if(Math.abs(sum-orig)>0.01)return alert('مجموع المبالغ ('+sum+') لازم يساوي المبلغ الكلي ('+orig+')');
+  parts=sel.map(s=>({n:s.n,a:s.v*f}));
+ }
+ g.exp.push({title:$('#et').value||'مصروف',orig,cur:c,rate:f,amount,payer:$('#ep').value,type,parts});
+ save();show();
+}
+function del(k){db.groups[cur].exp.splice(k,1);save();show()}
+
+function scan(){$('#cam').click()}
+function toEn(s){
+ return s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+}
+function num(s){
+ const m=s.match(/^(.*)([.,])([0-9]{1,3})$/);
+ if(m&&(m[3].length<3||m[2]==='.'))return parseFloat(m[1].replace(/[.,]/g,'')+'.'+m[3]);
+ return parseFloat(s.replace(/[.,]/g,''));
+}
+function pickTotal(text){
+ const lines=toEn(text).split(String.fromCharCode(10));
+ const re=/[0-9]+(?:[.,][0-9]+)*/g;
+ const key=/(total|amount due|المجموع|الإجمالي|الاجمالي|إجمالي|اجمالي|المبلغ)/i;
+ let found=null,all=[];
+ lines.forEach(l=>{
+  const ns=(l.match(re)||[]).map(num).filter(x=>x>0&&x<1000000);
+  all.push(...ns);
+  if(key.test(l)&&ns.length)found=ns[ns.length-1];
+ });
+ if(found)return found;
+ return all.length?Math.max(...all):null;
+}
+function showCands(text){const nums=[...new Set((toEn(text).match(/[0-9]+(?:[.,][0-9]+)*/g)||[]).map(num).filter(x=>x>0&&x<1000000))].sort((a,b)=>b-a).slice(0,8);$('#cands').innerHTML=nums.length?`<div class='mu'>الأرقام اللي قرأتها، اضغط على المجموع الصحيح:</div>`+nums.map(n=>`<button class='sec sm' style='margin:3px' onclick='pick(${n})'>${n}</button>`).join(''):''}function pick(n){$('#ea').value=n;updSplit()}async function readBill(inp){
+ const f=inp.files[0];if(!f)return;
+ const st=$('#scst');
+ st.textContent='جاري قراءة الفاتورة... أول مرة بتاخد وقت لتحميل اللغة';
+ try{
+  if(!window.Tesseract){
+   await new Promise((ok,no)=>{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload=ok;s.onerror=no;document.head.appendChild(s);
+   });
+  }
+  const r=await window.Tesseract.recognize(f,'ara+eng');
+  const t=pickTotal(r.data.text);showCands(r.data.text);
+  if(t){
+   $('#ea').value=t;
+   if(!$('#et').value)$('#et').value='فاتورة';
+   st.textContent='قرأت المبلغ '+t+'، راجعه قبل الإضافة';
+  }else{st.textContent='ما قدرت أقرأ المبلغ، اكتبه يدوياً'}
+ }catch(e){st.textContent='تعذّرت قراءة الفاتورة، اكتب المبلغ يدوياً'}
+ inp.value='';
+}
+
+function share(){
+ const g=db.groups[cur],nl=String.fromCharCode(10);
+ window.open('https://wa.me/?text='+encodeURIComponent('حسابات '+g.name+':'+nl+settle(balances(g)).join(nl)+' '+g.cur));
+}
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+Object.assign(window,{sw,go,reset,logout,home,addGroup,openG,delGroup,addExp,del,share,scan,readBill,updSplit,pick,delAccount});
+</script>
+</body>
+</html>
