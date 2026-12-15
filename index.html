@@ -349,6 +349,7 @@ function share(){
  window.open('https://wa.me/?text='+encodeURIComponent('حسابات '+g.name+':'+nl+settle(balances(g)).join(nl)+' '+g.cur));
 }
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+try{const C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()){document.body.style.paddingBottom='70px';const A=C.Plugins.AdMob;A.initialize().then(()=>A.showBanner({adId:'__ADUNIT__',adSize:'ADAPTIVE_BANNER',position:'BOTTOM_CENTER',margin:0}))}}catch(e){}
 Object.assign(window,{sw,go,reset,logout,home,addGroup,openG,delGroup,addExp,del,share,scan,readBill,updSplit,pick,delAccount});
 </script>
 </body>
