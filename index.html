@@ -37,8 +37,8 @@ a{color:var(--ac);cursor:pointer}
 <main id='app'><p class='mu' style='text-align:center'>جاري التحميل...</p></main>
 <script type='module'>
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,updateProfile,sendPasswordResetEmail} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {getFirestore,doc,setDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,onAuthStateChanged,updateProfile,sendPasswordResetEmail,deleteUser,reauthenticateWithCredential,EmailAuthProvider} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getFirestore,doc,setDoc,deleteDoc,onSnapshot} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig={
   apiKey:'AIzaSyCjxNb2QvNLV5VoNSikUz1UV2ImO7ZH5kM',
@@ -163,6 +163,20 @@ async function reset(){
  catch(x){err(msg(x.code))}
 }
 async function logout(){await signOut(fa);mode='in'}
+async function delAccount(){
+ if(!confirm('سيتم حذف حسابك وكل مجموعاتك ومصاريفك نهائياً ولا يمكن التراجع. هل أنت متأكد؟'))return;
+ const u=fa.currentUser;if(!u)return;
+ const pw=prompt('للتأكيد اكتب كلمة السر:');
+ if(!pw)return;
+ try{
+  await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,pw));
+  if(unsub){unsub();unsub=null}
+  await deleteDoc(doc(fdb,'users',u.uid));
+  await deleteUser(u);
+  localStorage.removeItem('qs_d_'+u.uid);
+  alert('تم حذف حسابك وبياناتك');
+ }catch(x){alert(msg(x.code))}
+}
 
 function home(){
  cur=null;
@@ -173,7 +187,8 @@ function home(){
  <select id='gc'>${curOpts('JOD')}</select>
  <button onclick='addGroup()'>إنشاء</button></div>
  ${db.groups.length?'':`<p class='mu' style='text-align:center'>ما عندك مجموعات بعد. أنشئ أول مجموعة فوق.</p>`}
- ${db.groups.map((g,i)=>`<div class='card row item' onclick='openG(${i})'><b>${esc(g.name)}</b><span class='mu'>${g.members.length} أعضاء · ${esc(g.cur)}</span></div>`).join('')}`;
+ ${db.groups.map((g,i)=>`<div class='card row item' onclick='openG(${i})'><b>${esc(g.name)}</b><span class='mu'>${g.members.length} أعضاء · ${esc(g.cur)}</span></div>`).join('')}
+ <p style='text-align:center;margin-top:34px'><a onclick='delAccount()' style='color:var(--bad)'>حذف حسابي نهائياً</a></p>`;
 }
 function addGroup(){
  const name=$('#gn').value.trim();
@@ -334,7 +349,7 @@ function share(){
  window.open('https://wa.me/?text='+encodeURIComponent('حسابات '+g.name+':'+nl+settle(balances(g)).join(nl)+' '+g.cur));
 }
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
-Object.assign(window,{sw,go,reset,logout,home,addGroup,openG,delGroup,addExp,del,share,scan,readBill,updSplit,pick});
+Object.assign(window,{sw,go,reset,logout,home,addGroup,openG,delGroup,addExp,del,share,scan,readBill,updSplit,pick,delAccount});
 </script>
 </body>
 </html>
