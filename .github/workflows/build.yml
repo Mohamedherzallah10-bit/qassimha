@@ -51,6 +51,7 @@ jobs:
           sed -i 's#</application>#<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="__ADAPPID__"/></application>#' $M
           sed -i "s/versionCode 1/versionCode ${GITHUB_RUN_NUMBER}/" android/app/build.gradle
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          sudo apt-get install -y imagemagick
           for p in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
             d=${p%%:*}; s=${p##*:}
             for n in ic_launcher ic_launcher_round ic_launcher_foreground; do
